@@ -1,0 +1,2273 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VibeShelf — Reading & Playlist Recommender</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            serif: ['Newsreader', 'Georgia', 'serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+    .editorial-title {
+      font-family: 'Newsreader', Georgia, serif;
+    }
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.45);
+      border-radius: 9999px;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .card-enter {
+      animation: cardFadeUp 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes cardFadeUp {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .modal-backdrop {
+      backdrop-filter: blur(5px);
+      animation: fadeIn 0.16s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    /* Range slider styling */
+    input[type='range'] {
+      -webkit-appearance: none;
+      background: transparent;
+    }
+    input[type='range']::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 9999px;
+    }
+    input[type='range']::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      height: 18px;
+      width: 18px;
+      border-radius: 50%;
+      background: #6366f1;
+      border: 2px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(79, 70, 229, 0.4);
+      margin-top: -6px;
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+    input[type='range']::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-[#faf9f6] text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200 antialiased selection:bg-indigo-500/20 selection:text-indigo-700 dark:selection:text-indigo-300">
+
+  <!-- Sticky Top Navigation Bar -->
+  <header class="sticky top-0 z-30 bg-[#faf9f6]/90 dark:bg-slate-950/90 backdrop-blur-md border-b border-stone-200/90 dark:border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <!-- Top Row: Brand & Right Controls -->
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-600 via-violet-600 to-amber-500 text-white flex items-center justify-center shadow-sm shadow-indigo-500/20 shrink-0">
+            <i data-lucide="sparkles" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="editorial-title text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">VibeShelf</span>
+              <span class="hidden sm:inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100/80 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300 border border-amber-200/70 dark:border-amber-500/20">
+                Mood → Book Matcher
+              </span>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">Pick how you feel in Step 1, and get tailored book & playlist picks in Step 2</p>
+          </div>
+        </div>
+
+        <!-- Action Buttons (Surprise Book, Add Pick, Saved Drawer, Theme Toggle) -->
+        <div class="flex items-center gap-1.5 sm:gap-2">
+          <button
+            id="btnSurprise"
+            type="button"
+            title="Pick a random book matching your selected mood"
+            class="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-indigo-600 to-violet-600 text-white hover:from-indigo-500 hover:to-violet-500 active:scale-[0.98] transition shadow-sm shadow-indigo-500/25"
+          >
+            <i data-lucide="shuffle" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Pick a Random Book</span>
+            <span class="sm:hidden">Random Book</span>
+          </button>
+
+          <button
+            id="btnOpenAddModal"
+            type="button"
+            title="Add your own book, article, or playlist"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-stone-200 dark:border-slate-700 hover:bg-stone-100 dark:hover:bg-slate-800 transition"
+          >
+            <i data-lucide="plus" class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400"></i>
+            <span class="hidden md:inline">Add Pick</span>
+          </button>
+
+          <button
+            id="btnOpenSavedDrawer"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-500/25 hover:bg-amber-100/80 dark:hover:bg-amber-500/20 transition"
+          >
+            <i data-lucide="bookmark" class="w-3.5 h-3.5 fill-current"></i>
+            <span class="hidden sm:inline">Reading List</span>
+            <span id="savedCountBadge" class="px-1.5 py-0.2 rounded-full bg-amber-600 text-white text-[11px] font-bold">0</span>
+          </button>
+
+          <button
+            id="btnThemeToggle"
+            type="button"
+            aria-label="Toggle Dark or Light Mode"
+            class="p-2 rounded-xl bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-stone-200 dark:border-slate-700 hover:bg-stone-100 dark:hover:bg-slate-800 transition"
+          >
+            <i id="themeIconSun" data-lucide="sun" class="w-4 h-4 hidden dark:block text-amber-400"></i>
+            <i id="themeIconMoon" data-lucide="moon" class="w-4 h-4 block dark:hidden text-slate-700"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace: Clear 2-Step Guided Flow -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
+
+    <!-- STEP 1: Visual Mood Selector Hero Grid -->
+    <section aria-labelledby="step1Heading" class="bg-white dark:bg-slate-900 rounded-3xl border border-stone-200/90 dark:border-slate-800 shadow-sm p-5 sm:p-7 space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="space-y-1">
+          <div class="inline-flex items-center gap-2">
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-indigo-600 text-white">
+              Step 1
+            </span>
+            <span id="activeMoodHint" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+              Select a mood below to tailor your book shelf
+            </span>
+          </div>
+          <h1 id="step1Heading" class="editorial-title text-2xl sm:text-3xl font-semibold text-slate-900 dark:text-white tracking-tight">
+            How are you feeling right now?
+          </h1>
+          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+            Tap one or more mood cards below—your recommended books in Step 2 will update immediately.
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2 self-start sm:self-center">
+          <button
+            id="btnClearMoods"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-stone-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-stone-200/80 dark:hover:bg-slate-700 transition"
+          >
+            <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-500"></i>
+            <span>Show All Moods</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 7 Visual Mood Cards Grid -->
+      <div id="moodPillsContainer" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+        <!-- Populated dynamically with large interactive mood cards -->
+      </div>
+    </section>
+
+    <!-- STEP 2: Recommended Books (and Optional Playlists) Showcase -->
+    <section id="step2Section" aria-labelledby="resultsHeading" class="space-y-5 scroll-mt-24">
+      <!-- Step 2 Header & Format Switcher -->
+      <div class="bg-white dark:bg-slate-900 rounded-3xl border border-stone-200/90 dark:border-slate-800 shadow-sm p-5 sm:p-6 space-y-5">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-amber-500 text-white">
+                Step 2
+              </span>
+              <span id="resultsCountBadge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/20">
+                21 matches
+              </span>
+            </div>
+            <h2 id="resultsHeading" class="editorial-title text-2xl sm:text-3xl font-semibold text-slate-900 dark:text-white tracking-tight">
+              Your Recommended Books
+            </h2>
+            <p id="resultsSubheading" class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+              Showing curated books & essays across all moods. Books are prioritized first.
+            </p>
+          </div>
+
+          <!-- Format Switcher (Books Only Default, Both, Playlists) + Random Book CTA -->
+          <div class="flex flex-wrap items-center gap-2.5">
+            <div role="tablist" aria-label="Recommendation Format" class="inline-flex rounded-xl bg-stone-100 dark:bg-slate-950 p-1 border border-stone-200/80 dark:border-slate-800 w-full sm:w-auto">
+              <button type="button" data-mode="reading" class="mode-tab flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition">
+                <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+                <span>Books Only</span>
+              </button>
+              <button type="button" data-mode="all" class="mode-tab flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition">
+                <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+                <span>Books + Playlists</span>
+              </button>
+              <button type="button" data-mode="music" class="mode-tab flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition">
+                <i data-lucide="headphones" class="w-3.5 h-3.5"></i>
+                <span>Playlists</span>
+              </button>
+            </div>
+
+            <button
+              id="btnMoodRandomBook"
+              type="button"
+              class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold bg-amber-500 text-white hover:bg-amber-600 active:scale-[0.99] transition shadow-sm shadow-amber-500/20"
+            >
+              <i data-lucide="dice-5" class="w-4 h-4"></i>
+              <span>Pick a Random Book for This Mood</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Secondary Refinement Filters: Search, Genre, Available Time, Sort -->
+        <div class="pt-4 border-t border-stone-100 dark:border-slate-800 space-y-4">
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+            <!-- Search Bar -->
+            <div class="relative md:col-span-5">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+              <input
+                id="searchInput"
+                type="text"
+                placeholder="Search title, author, theme..."
+                class="w-full pl-10 pr-4 py-2 text-xs sm:text-sm bg-stone-50 dark:bg-slate-950 border border-stone-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition"
+              />
+            </div>
+
+            <!-- Genre Dropdown -->
+            <div class="relative md:col-span-4">
+              <select
+                id="genreSelect"
+                aria-label="Filter by Genre"
+                class="w-full appearance-none pl-3.5 pr-9 py-2 text-xs sm:text-sm font-semibold bg-stone-50 dark:bg-slate-950 border border-stone-200 dark:border-slate-800 rounded-xl text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition cursor-pointer"
+              >
+                <!-- Populated dynamically -->
+              </select>
+              <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            </div>
+
+            <!-- Sort Dropdown + Reset -->
+            <div class="flex items-center gap-2 md:col-span-3">
+              <select id="sortSelect" aria-label="Sort results" class="flex-1 bg-stone-50 dark:bg-slate-950 border border-stone-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500">
+                <option value="featured">Sort: Best Match</option>
+                <option value="shortest">Shortest Time</option>
+                <option value="longest">Deepest Read</option>
+                <option value="title">Title (A–Z)</option>
+              </select>
+
+              <button
+                id="btnResetFilters"
+                type="button"
+                title="Reset all filters"
+                class="inline-flex items-center justify-center p-2.5 rounded-xl bg-stone-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-stone-200/80 dark:hover:bg-slate-700 transition shrink-0"
+              >
+                <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Available Time Filter Bar -->
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center gap-1.5 mr-1">
+                <i data-lucide="clock" class="w-3.5 h-3.5 text-amber-500"></i>
+                <span>Available Time:</span>
+              </span>
+
+              <button type="button" data-time="any" class="time-chip px-3 py-1 rounded-xl text-xs font-semibold transition">Any time</button>
+              <button type="button" data-time="15" class="time-chip px-3 py-1 rounded-xl text-xs font-semibold transition">≤ 15 mins</button>
+              <button type="button" data-time="30" class="time-chip px-3 py-1 rounded-xl text-xs font-semibold transition">≤ 30 mins</button>
+              <button type="button" data-time="60" class="time-chip px-3 py-1 rounded-xl text-xs font-semibold transition">≤ 1 hour</button>
+              <button type="button" data-time="120plus" class="time-chip px-3 py-1 rounded-xl text-xs font-semibold transition">2+ hours</button>
+            </div>
+
+            <div class="flex items-center gap-3 bg-stone-50 dark:bg-slate-950 px-3.5 py-1.5 rounded-xl border border-stone-200/80 dark:border-slate-800 lg:w-72 shrink-0">
+              <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">Max Time:</span>
+              <input
+                id="timeSlider"
+                type="range"
+                min="10"
+                max="480"
+                step="5"
+                value="480"
+                aria-label="Maximum duration slider"
+                class="w-full bg-stone-200 dark:bg-slate-800 rounded-lg cursor-pointer"
+              />
+              <span id="timeSliderLabel" class="text-xs font-bold text-indigo-600 dark:text-indigo-400 w-14 text-right shrink-0">Any</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recommendations Card Grid -->
+      <div id="cardsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Empty State -->
+      <div id="emptyState" class="hidden bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-stone-300 dark:border-slate-700 p-10 sm:p-14 text-center space-y-4">
+        <div class="w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto">
+          <i data-lucide="compass" class="w-7 h-7"></i>
+        </div>
+        <div class="space-y-1 max-w-md mx-auto">
+          <h3 class="text-lg font-bold text-slate-900 dark:text-white">No books or playlists match that exact combo</h3>
+          <p class="text-sm text-slate-500 dark:text-slate-400">
+            Try increasing your available time limit, switching to "Books + Playlists", or resetting your secondary filters.
+          </p>
+        </div>
+        <button
+          id="btnEmptyClearFilters"
+          type="button"
+          class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition shadow-sm"
+        >
+          <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+          <span>Reset All Filters</span>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-xs text-slate-400 dark:text-slate-500">
+    VibeShelf — Saved bookmarks & custom picks persist locally in your browser.
+  </footer>
+
+  <!-- MODAL 1: Preview Tracklist / Chapters / Surprise Highlight Modal -->
+  <div id="previewModal" class="hidden fixed inset-0 z-50 bg-slate-950/50 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-stone-200 dark:border-slate-800 shadow-2xl w-full max-w-xl overflow-hidden flex flex-col max-h-[90vh]">
+      <!-- Cover Art Banner Header -->
+      <div id="previewCoverBanner" class="relative p-6 text-white flex flex-col justify-between min-h-[168px]">
+        <div class="flex items-center justify-between gap-2 z-10">
+          <span id="previewTypeBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-black/30 backdrop-blur-md text-white border border-white/20">
+            <!-- Populated dynamically -->
+          </span>
+
+          <div class="flex items-center gap-1.5">
+            <button
+              id="btnPreviewReshuffle"
+              type="button"
+              class="hidden inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-white/20 hover:bg-white/30 backdrop-blur-md text-white border border-white/25 transition"
+            >
+              <i data-lucide="shuffle" class="w-3.5 h-3.5"></i>
+              <span>Another</span>
+            </button>
+            <button
+              id="btnClosePreviewModal"
+              type="button"
+              aria-label="Close modal"
+              class="p-1.5 rounded-xl bg-black/25 hover:bg-black/40 text-white transition"
+            >
+              <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="z-10 pt-4">
+          <div id="previewSurpriseLabel" class="hidden text-[11px] font-extrabold uppercase tracking-widest text-amber-200 mb-1">
+            ✨ Surprise Pick For You
+          </div>
+          <h3 id="previewTitle" class="editorial-title text-2xl sm:text-3xl font-semibold leading-tight text-white"></h3>
+          <p id="previewCreator" class="text-xs sm:text-sm text-white/85 font-medium mt-1"></p>
+        </div>
+      </div>
+
+      <!-- Modal Scrollable Body -->
+      <div class="p-6 overflow-y-auto space-y-5">
+        <!-- Metadata Row -->
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="previewTimeBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"></span>
+          <span id="previewGenreBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-stone-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300"></span>
+          <div id="previewMoodTags" class="flex flex-wrap items-center gap-1.5"></div>
+        </div>
+
+        <!-- Why This Fits -->
+        <div class="bg-stone-50 dark:bg-slate-950/70 rounded-xl p-4 border border-stone-200/70 dark:border-slate-800">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Why This Fits</div>
+          <p id="previewBlurb" class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed"></p>
+        </div>
+
+        <!-- Sample Tracklist or Chapters / Key Takeaways -->
+        <div>
+          <h4 id="previewItemsHeading" class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2.5 flex items-center gap-1.5">
+            <i data-lucide="list-music" class="w-4 h-4 text-indigo-500"></i>
+            <span>Sample Tracklist / Chapters</span>
+          </h4>
+          <ul id="previewItemsList" class="space-y-2">
+            <!-- Populated dynamically -->
+          </ul>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="px-6 py-4 bg-stone-50 dark:bg-slate-950 border-t border-stone-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
+        <button
+          id="btnPreviewSave"
+          type="button"
+          class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition"
+        >
+          <!-- Populated dynamically -->
+        </button>
+
+        <button
+          id="btnPreviewDone"
+          type="button"
+          class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 dark:bg-slate-800 text-white hover:bg-slate-800 dark:hover:bg-slate-700 transition"
+        >
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Add Your Own Pick Modal -->
+  <div id="addPickModal" class="hidden fixed inset-0 z-50 bg-slate-950/50 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-stone-200 dark:border-slate-800 shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[92vh]">
+      <div class="px-6 py-4 border-b border-stone-100 dark:border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+            <i data-lucide="plus-circle" class="w-4 h-4"></i>
+          </div>
+          <h3 class="text-base font-bold text-slate-900 dark:text-white">Add Your Own Pick</h3>
+        </div>
+        <button id="btnCloseAddModal" type="button" class="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-stone-100 dark:hover:bg-slate-800 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="addPickForm" class="p-6 overflow-y-auto space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="newTypeField" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Format Type *</label>
+            <select id="newTypeField" class="w-full px-3.5 py-2.5 text-sm bg-stone-50 dark:bg-slate-950 border border-stone-200 dark:border-slate-800 rounded-xl focus:outline-none focus:border-indigo-500">
+              <option value="Book">Book</option>
+              <option value="Article">Article / Essay</option>
+              <option value="Playlist">Playlist / Music</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="newGenreField" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Genre *</label>
+            <select id="newGenreField" class="w-full px-3.5 py-2.5 text-sm bg-stone-50 dark:bg-slate-950 border border-stone-200 dark:border-slate-800 rounded-xl focus:outline-none focus:border-indigo-500">
+              <!-- Populated dynamically based on format type -->
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label for="newTitleField" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Title *</label>
+          <input
+            id="newTitleField"
+            type="text"
+            required
+            maxlength="80"
+            placeholder="e.g., Monsoon Chai & Acoustic Covers"
+            class="w-full px-3.5 py-2.5 text-sm bg-stone-50 dark:bg-slate-950 border border-stone-200 dark:border-slate-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+          />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="sm:col-span-2">
+            <label for="newCreatorField" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Author / Curator / Artist *</label>
+            <input
+              id="newCreatorField"
+              type="text"
+              required
+              maxlength="60"
+              placeholder="e.g., Prateek Kuhad & Indie Mix"
+              class="w-full px-3.5 py-2.5 text-sm bg-stone-50 dark:bg-slate-950 border border-stone-200 dark:border-slate-800 rounded-xl focus:outline-none focus:border-indigo-500"
+            />
+          </div>
+
+          <div>
+            <label for="newDurationField" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Minutes *</label>
+            <input
+              id="newDurationField"
+              type="number"
+              min="5"
+              max="1200"
+              value="45"
+              required
+              class="w-full px-3.5 py-2.5 text-sm bg-stone-50 dark:bg-slate-950 border border-stone-200 dark:border-slate-800 rounded-xl focus:outline-none focus:border-indigo-500"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Mood Tags * (Pick 1–3)</label>
+          <div id="newMoodCheckboxes" class="flex flex-wrap gap-2">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <div>
+          <label for="newBlurbField" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Why This Fits *</label>
+          <textarea
+            id="newBlurbField"
+            rows="2"
+            required
+            maxlength="240"
+            placeholder="Describe the vibe, key idea, or when to enjoy it..."
+            class="w-full px-3.5 py-2 text-sm bg-stone-50 dark:bg-slate-950 border border-stone-200 dark:border-slate-800 rounded-xl focus:outline-none focus:border-indigo-500 resize-none"
+          ></textarea>
+        </div>
+
+        <div>
+          <label for="newHighlightsField" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Sample Chapters or Tracks (Optional, comma-separated)</label>
+          <input
+            id="newHighlightsField"
+            type="text"
+            maxlength="220"
+            placeholder="e.g., Track 1: Kasoor, Track 2: Cold/Mess, Track 3: Kho Gaye Hum Kahan"
+            class="w-full px-3.5 py-2.5 text-sm bg-stone-50 dark:bg-slate-950 border border-stone-200 dark:border-slate-800 rounded-xl focus:outline-none focus:border-indigo-500"
+          />
+        </div>
+
+        <div class="pt-3 border-t border-stone-100 dark:border-slate-800 flex items-center justify-end gap-2.5">
+          <button id="btnCancelAddModal" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-slate-800 transition">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl text-sm font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition shadow-sm">Save Pick</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- DRAWER: Saved List Drawer -->
+  <div id="savedDrawerBackdrop" class="hidden fixed inset-0 z-50 bg-slate-950/45 modal-backdrop flex justify-end">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-md h-full shadow-2xl border-l border-stone-200 dark:border-slate-800 flex flex-col">
+      <div class="px-6 py-4 border-b border-stone-200/80 dark:border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="bookmark" class="w-5 h-5 text-amber-500 fill-current"></i>
+          <h3 class="text-base font-bold text-slate-900 dark:text-white">My Saved List</h3>
+          <span id="drawerSavedCount" class="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300">0</span>
+        </div>
+        <button id="btnCloseSavedDrawer" type="button" class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-stone-100 dark:hover:bg-slate-800 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div id="savedDrawerList" class="flex-1 overflow-y-auto p-5 space-y-3">
+        <!-- Populated dynamically -->
+      </div>
+
+      <div class="p-4 border-t border-stone-200/80 dark:border-slate-800 bg-stone-50 dark:bg-slate-950 flex items-center justify-between gap-2">
+        <button id="btnCopySavedList" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition">
+          <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+          <span>Copy Saved List</span>
+        </button>
+        <button id="btnClearSavedList" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition">
+          Clear All
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    (function () {
+      const SAVED_STORAGE_KEY = 'vibeshelf_saved_ids_v1';
+      const CUSTOM_STORAGE_KEY = 'vibeshelf_custom_items_v1';
+      const THEME_STORAGE_KEY = 'vibeshelf_theme_v1';
+
+      const MOODS = [
+        {
+          id: 'Chill',
+          label: 'Chill',
+          desc: 'Cozy, warm & unhurried',
+          icon: 'coffee',
+          accent: 'from-amber-500 to-orange-500',
+          ring: 'ring-amber-500/30 border-amber-500 bg-amber-50/70 dark:bg-amber-500/15',
+        },
+        {
+          id: 'Focus / Study',
+          label: 'Focus / Study',
+          desc: 'Deep clarity & sharp ideas',
+          icon: 'brain',
+          accent: 'from-indigo-600 to-blue-600',
+          ring: 'ring-indigo-500/30 border-indigo-600 bg-indigo-50/70 dark:bg-indigo-500/15',
+        },
+        {
+          id: 'Energized',
+          label: 'Energized',
+          desc: 'Fast-paced & uplifting',
+          icon: 'zap',
+          accent: 'from-emerald-500 to-teal-600',
+          ring: 'ring-emerald-500/30 border-emerald-600 bg-emerald-50/70 dark:bg-emerald-500/15',
+        },
+        {
+          id: 'Melancholy',
+          label: 'Melancholy',
+          desc: 'Reflective & bittersweet',
+          icon: 'cloud-rain',
+          accent: 'from-sky-600 to-indigo-600',
+          ring: 'ring-sky-500/30 border-sky-600 bg-sky-50/70 dark:bg-sky-500/15',
+        },
+        {
+          id: 'Inspired',
+          label: 'Inspired',
+          desc: 'Spark creativity & wonder',
+          icon: 'sparkles',
+          accent: 'from-violet-600 to-fuchsia-600',
+          ring: 'ring-violet-500/30 border-violet-600 bg-violet-50/70 dark:bg-violet-500/15',
+        },
+        {
+          id: 'Late Night',
+          label: 'Late Night',
+          desc: 'Atmospheric & page-turning',
+          icon: 'moon',
+          accent: 'from-slate-700 to-indigo-900',
+          ring: 'ring-indigo-400/30 border-indigo-500 bg-indigo-950/10 dark:bg-indigo-500/20',
+        },
+        {
+          id: 'Adventurous',
+          label: 'Adventurous',
+          desc: 'Bold journeys & mysteries',
+          icon: 'compass',
+          accent: 'from-rose-500 to-amber-600',
+          ring: 'ring-rose-500/30 border-rose-600 bg-rose-50/70 dark:bg-rose-500/15',
+        },
+      ];
+
+      const READING_GENRES = [
+        'Indian Fiction & Literature',
+        'Sci-Fi & Fantasy',
+        'Self-Growth',
+        'Mystery & Thriller',
+        'Essays & Non-Fiction',
+        'Fiction & Classics',
+        'Tech & Design',
+      ];
+
+      const MUSIC_GENRES = [
+        'Lo-Fi & Ambient',
+        'Indie & Acoustic',
+        'Electronic & Synth',
+        'Classical & Instrumental',
+        'Hip-Hop & R&B',
+        'Bollywood / Indie-Pop',
+      ];
+
+      // Curated CSS Gradients for bespoke SVG cover thumbnails
+      const COVER_THEMES = [
+        'from-indigo-600 via-violet-600 to-purple-700',
+        'from-amber-500 via-orange-600 to-rose-600',
+        'from-emerald-600 via-teal-600 to-cyan-700',
+        'from-slate-800 via-indigo-900 to-slate-900',
+        'from-rose-500 via-pink-600 to-purple-700',
+        'from-sky-500 via-blue-600 to-indigo-700',
+        'from-teal-500 via-emerald-600 to-green-700',
+        'from-fuchsia-600 via-purple-700 to-indigo-800',
+      ];
+
+      // 26 Rich Curated Recommendations (Books, Articles & Playlists)
+      const CURATED_ITEMS = [
+        {
+          id: 'item_1',
+          category: 'reading',
+          type: 'Article',
+          title: 'The Days Are Long But the Decades Are Short',
+          creator: 'Sam Altman',
+          genre: 'Essays & Non-Fiction',
+          moods: ['Inspired', 'Chill'],
+          durationMins: 10,
+          coverIndex: 1,
+          blurb: 'A crisp, grounding reflection on focus, relationships, and compounding effort over time—ideal with a morning cup of tea.',
+          highlights: [
+            'Key Idea 1: Work on the right things, not just more things',
+            'Key Idea 2: Don’t let small daily friction distract from long-term goals',
+            'Key Idea 3: Momentum and compounding in career & friendships',
+          ],
+        },
+        {
+          id: 'item_2',
+          category: 'music',
+          type: 'Playlist',
+          title: 'Pomodoro Rain & Vinyl Study Session',
+          creator: 'Studio Kissa',
+          genre: 'Lo-Fi & Ambient',
+          moods: ['Focus / Study', 'Chill', 'Late Night'],
+          durationMins: 25,
+          coverIndex: 3,
+          blurb: 'Warm Rhodes chords layered over gentle monsoon window rain, timed cleanly to a single 25-minute deep-work sprint.',
+          highlights: [
+            '01. Misty Windowpane (2:48)',
+            '02. Cassette Tape Tea (3:12)',
+            '03. Library Lamp Glow (2:55)',
+            '04. Soft Chalkboard Dust (3:20)',
+            '05. Midnight Notebook (3:05)',
+          ],
+        },
+        {
+          id: 'item_3',
+          category: 'reading',
+          type: 'Book',
+          title: 'Project Hail Mary',
+          creator: 'Andy Weir',
+          genre: 'Sci-Fi & Fantasy',
+          moods: ['Adventurous', 'Energized', 'Inspired'],
+          durationMins: 420,
+          coverIndex: 0,
+          blurb: 'A lone astronaut wakes up light-years from Earth with amnesia and must use pure scientific problem-solving to save our sun.',
+          highlights: [
+            'Ch. 1–4: Waking up in Tau Ceti with zero memory',
+            'Ch. 8–12: First contact and building an alien dictionary',
+            'Ch. 18–22: Engineering against impossible orbital odds',
+          ],
+        },
+        {
+          id: 'item_4',
+          category: 'music',
+          type: 'Playlist',
+          title: 'Indian Indie Sunset & Acoustic Drive',
+          creator: 'Aarav & Indie Collective',
+          genre: 'Bollywood / Indie-Pop',
+          moods: ['Chill', 'Melancholy', 'Late Night'],
+          durationMins: 55,
+          coverIndex: 4,
+          blurb: 'Soulful acoustic guitars and heartfelt Hindi-English indie ballads for twilight terrace sessions and slow evening walks.',
+          highlights: [
+            '01. Kasoor — Prateek Kuhad',
+            '02. Alag Aasmaan — Anuv Jain',
+            '03. Kho Gaye Hum Kahan — Jasleen Royal',
+            '04. Choo Lo — The Local Train',
+            '05. Sage — Ritviz',
+          ],
+        },
+        {
+          id: 'item_5',
+          category: 'reading',
+          type: 'Book',
+          title: 'Atomic Habits',
+          creator: 'James Clear',
+          genre: 'Self-Growth',
+          moods: ['Inspired', 'Focus / Study'],
+          durationMins: 310,
+          coverIndex: 2,
+          blurb: 'Practical, evidence-backed frameworks for making good habits inevitable and breaking bad ones via 1% daily improvements.',
+          highlights: [
+            'Law 1: Make It Obvious (Environment Design)',
+            'Law 2: Make It Attractive (Temptation Bundling)',
+            'Law 3: Make It Easy (The Two-Minute Rule)',
+            'Law 4: Make It Satisfying (Habit Tracking)',
+          ],
+        },
+        {
+          id: 'item_6',
+          category: 'music',
+          type: 'Playlist',
+          title: 'Deep Flow State: Minimal Synth & Binaural',
+          creator: 'NeuroPulse Audio',
+          genre: 'Electronic & Synth',
+          moods: ['Focus / Study', 'Energized'],
+          durationMins: 60,
+          coverIndex: 5,
+          blurb: 'Zero-vocal arpeggiated synths at 118 BPM designed to lock your brain into coding, math problem sets, or writing.',
+          highlights: [
+            '01. Sub-Zero Compiler (6:14)',
+            '02. Glass Architecture (5:48)',
+            '03. Hyperfocus Pulse (7:02)',
+            '04. Parallel Threads (6:30)',
+          ],
+        },
+        {
+          id: 'item_7',
+          category: 'reading',
+          type: 'Article',
+          title: 'Why Greatness Cannot Be Planned',
+          creator: 'Kenneth O. Stanley',
+          genre: 'Tech & Design',
+          moods: ['Inspired', 'Adventurous'],
+          durationMins: 18,
+          coverIndex: 7,
+          blurb: 'A fascinating look at artificial intelligence and human creativity showing why chasing curiosity beats rigid targets.',
+          highlights: [
+            'The Stepping Stone Principle in discovery',
+            'Why objective-driven search gets trapped in local optima',
+            'How treasure hunters innovate faster than planners',
+          ],
+        },
+        {
+          id: 'item_8',
+          category: 'music',
+          type: 'Playlist',
+          title: 'Midnight Piano & Warm Cello',
+          creator: 'Clara Vance',
+          genre: 'Classical & Instrumental',
+          moods: ['Melancholy', 'Late Night', 'Chill'],
+          durationMins: 45,
+          coverIndex: 3,
+          blurb: 'Intimate felt-piano solos and expressive cello passages recorded close-mic for quiet reflection after midnight.',
+          highlights: [
+            '01. Nocturne in D Minor (4:12)',
+            '02. Paper Lanterns (3:45)',
+            '03. Solitude on the River (5:01)',
+            '04. Winter Dawn (4:18)',
+          ],
+        },
+        {
+          id: 'item_9',
+          category: 'reading',
+          type: 'Book',
+          title: 'The Silent Patient',
+          creator: 'Alex Michaelides',
+          genre: 'Mystery & Thriller',
+          moods: ['Late Night', 'Adventurous'],
+          durationMins: 340,
+          coverIndex: 4,
+          blurb: 'A famous painter shoots her husband and never speaks another word—until a criminal psychotherapist becomes obsessed with uncovering why.',
+          highlights: [
+            'Part I: Alicia’s diary entries before the night',
+            'Part II: Theo’s unorthodox therapy sessions at The Grove',
+            'Part IV: The twist that reframes every previous chapter',
+          ],
+        },
+        {
+          id: 'item_10',
+          category: 'music',
+          type: 'Playlist',
+          title: 'High-Energy Sprint & Coding Overdrive',
+          creator: 'Volt Beats',
+          genre: 'Hip-Hop & R&B',
+          moods: ['Energized', 'Adventurous'],
+          durationMins: 40,
+          coverIndex: 1,
+          blurb: 'Punchy instrumental boom-bap, crisp snare rolls, and uplifting soul samples to power through workouts or hackathon deadlines.',
+          highlights: [
+            '01. Concrete Momentum (3:18)',
+            '02. Golden Hour Hustle (2:54)',
+            '03. Skyline Velocity (3:32)',
+            '04. No Brakes (3:10)',
+          ],
+        },
+        {
+          id: 'item_11',
+          category: 'reading',
+          type: 'Article',
+          title: 'The Craft of Designing Calm Software',
+          creator: 'Linus Lee',
+          genre: 'Tech & Design',
+          moods: ['Chill', 'Focus / Study'],
+          durationMins: 14,
+          coverIndex: 2,
+          blurb: 'An essay on why fast load times, clear typography, and zero-notification interfaces respect human attention.',
+          highlights: [
+            'Latency as a core aesthetic property',
+            'Designing tools that get out of the user’s way',
+            'Why simplicity takes disciplined engineering',
+          ],
+        },
+        {
+          id: 'item_12',
+          category: 'reading',
+          type: 'Book',
+          title: 'The Alchemist',
+          creator: 'Paulo Coelho',
+          genre: 'Fiction & Classics',
+          moods: ['Inspired', 'Adventurous', 'Chill'],
+          durationMins: 195,
+          coverIndex: 6,
+          blurb: 'A poetic fable about an Andalusian shepherd boy traveling to the Egyptian pyramids in search of treasure and his Personal Legend.',
+          highlights: [
+            'Part 1: Leaving Andalusia for Tangier',
+            'Part 2: Crossing the Sahara with the Englishman',
+            'Epilogue: Discovering where the treasure truly lay',
+          ],
+        },
+        {
+          id: 'item_13',
+          category: 'music',
+          type: 'Playlist',
+          title: 'Coffeehouse Fingerstyle & Folk',
+          creator: 'Cedar & String',
+          genre: 'Indie & Acoustic',
+          moods: ['Chill', 'Inspired'],
+          durationMins: 50,
+          coverIndex: 6,
+          blurb: 'Warm acoustic guitar picking, soft harmonica, and breezy vocals that make any desk feel like a sunlit corner café.',
+          highlights: [
+            '01. Cinnamon & Morning Light (3:22)',
+            '02. Old Bookshop Steps (3:40)',
+            '03. Paper Boats (3:15)',
+            '04. Sunday Train Window (4:02)',
+          ],
+        },
+        {
+          id: 'item_14',
+          category: 'reading',
+          type: 'Article',
+          title: 'How to Read a Book and Actually Remember It',
+          creator: 'Farnam Street',
+          genre: 'Self-Growth',
+          moods: ['Focus / Study', 'Inspired'],
+          durationMins: 12,
+          coverIndex: 0,
+          blurb: 'Active reading techniques—marginalia, Feynman summaries, and spaced recall—that turn passive page-flipping into lasting knowledge.',
+          highlights: [
+            'Inspectional vs. Analytical reading levels',
+            'Writing 3-sentence chapter syntheses in your own words',
+            'Connecting new ideas to your existing mental models',
+          ],
+        },
+        {
+          id: 'item_15',
+          category: 'music',
+          type: 'Playlist',
+          title: 'Neo-Soul & Late Night R&B Grooves',
+          creator: 'Velvet Room',
+          genre: 'Hip-Hop & R&B',
+          moods: ['Late Night', 'Chill', 'Melancholy'],
+          durationMins: 65,
+          coverIndex: 7,
+          blurb: 'Silky basslines, warm electric keys, and laid-back R&B vocals for unwinding after long classes or late-night drives.',
+          highlights: [
+            '01. Neon Reflection (3:55)',
+            '02. Slow Motion Rain (4:10)',
+            '03. Silk & Static (3:28)',
+            '04. After Hours Rooftop (4:04)',
+          ],
+        },
+        {
+          id: 'item_16',
+          category: 'reading',
+          type: 'Book',
+          title: 'A Psalm for the Wild-Built',
+          creator: 'Becky Chambers',
+          genre: 'Sci-Fi & Fantasy',
+          moods: ['Chill', 'Inspired', 'Melancholy'],
+          durationMins: 165,
+          coverIndex: 2,
+          blurb: 'In a solar-punk world where robots gained consciousness and retreated into nature, a tea monk meets a robot asking: "What do people need?"',
+          highlights: [
+            'Ch. 1: Leaving the city with a bicycle-powered tea wagon',
+            'Ch. 3: Meeting Mosscap at the edge of the wilderness',
+            'Ch. 6: Honest conversations around a forest campfire',
+          ],
+        },
+        {
+          id: 'item_17',
+          category: 'music',
+          type: 'Playlist',
+          title: 'Bollywood Lo-Fi & Nostalgic Chill',
+          creator: 'Desi Tape Club',
+          genre: 'Bollywood / Indie-Pop',
+          moods: ['Chill', 'Melancholy', 'Late Night'],
+          durationMins: 35,
+          coverIndex: 1,
+          blurb: 'Slowed, reverb-drenched instrumental flips of timeless Hindi melodies blended with soft vinyl crackle.',
+          highlights: [
+            '01. Kabira (Rainy Tape Flip) (3:14)',
+            '02. Tum Se Hi (Midnight Keys) (3:38)',
+            '03. Iktara (Acoustic Lo-Fi) (2:59)',
+            '04. Kun Faya Kun (Ambient Rework) (4:15)',
+          ],
+        },
+        {
+          id: 'item_18',
+          category: 'reading',
+          type: 'Article',
+          title: 'The Mystery of the Mary Celeste',
+          creator: '史 Archives Digest',
+          genre: 'Mystery & Thriller',
+          moods: ['Adventurous', 'Late Night'],
+          durationMins: 22,
+          coverIndex: 5,
+          blurb: 'A gripping investigative deep-dive into the 1872 merchant brigantine found adrift in the Atlantic with cargo intact and zero crew aboard.',
+          highlights: [
+            'December 4, 1872: Sighting off the Azores',
+            'Examining the captain’s logbook and missing lifeboat',
+            'Modern forensic theories vs. maritime legends',
+          ],
+        },
+        {
+          id: 'item_19',
+          category: 'music',
+          type: 'Playlist',
+          title: 'Exam Cram: 2-Hour Classical Focus',
+          creator: 'Conservatory Mix',
+          genre: 'Classical & Instrumental',
+          moods: ['Focus / Study', 'Inspired'],
+          durationMins: 120,
+          coverIndex: 0,
+          blurb: 'Structured baroque strings and serene minimalist compositions curated to sustain concentration without lyrical distraction.',
+          highlights: [
+            '01. Bach: Cello Suite No. 1 in G Major',
+            '02. Max Richter: On the Nature of Daylight',
+            '03. Ludovico Einaudi: Nuvole Bianche',
+            '04. Vivaldi: Winter (Largo)',
+          ],
+        },
+        {
+          id: 'item_20',
+          category: 'reading',
+          type: 'Book',
+          title: 'Deep Work',
+          creator: 'Cal Newport',
+          genre: 'Self-Growth',
+          moods: ['Focus / Study', 'Energized'],
+          durationMins: 290,
+          coverIndex: 5,
+          blurb: 'Rules for focused success in a distracted world—how to master hard cognitive skills quickly by eliminating shallow busywork.',
+          highlights: [
+            'Rule 1: Work Deeply (Monastic vs. Rhythmic scheduling)',
+            'Rule 2: Embrace Boredom (Training attention muscles)',
+            'Rule 4: Drain the Shallows (Time-blocking every minute)',
+          ],
+        },
+        {
+          id: 'item_21',
+          category: 'music',
+          type: 'Playlist',
+          title: 'Synthwave Night Drive 1984',
+          creator: 'Neon Horizon',
+          genre: 'Electronic & Synth',
+          moods: ['Energized', 'Late Night', 'Adventurous'],
+          durationMins: 50,
+          coverIndex: 7,
+          blurb: 'Retro-futuristic analog basslines and shimmering 80s drums that make late-night coding or highway rides feel cinematic.',
+          highlights: [
+            '01. Midnight Overpass (4:12)',
+            '02. Chrome Sunset (3:58)',
+            '03. Outrun the Rain (4:30)',
+            '04. Laser Grid (3:49)',
+          ],
+        },
+        {
+          id: 'item_22',
+          category: 'reading',
+          type: 'Article',
+          title: 'Notes on Blindness & Inner Cinema',
+          creator: 'The New Yorker Essays',
+          genre: 'Essays & Non-Fiction',
+          moods: ['Melancholy', 'Inspired'],
+          durationMins: 25,
+          coverIndex: 4,
+          blurb: 'A moving personal essay exploring how losing sight reshapes memory, soundscapes, and emotional perception.',
+          highlights: [
+            'Audio diaries recorded over three years',
+            'How rain reveals the architecture of a room',
+            'Finding beauty beyond visual memory',
+          ],
+        },
+        {
+          id: 'item_23',
+          category: 'reading',
+          type: 'Book',
+          title: 'The Metamorphosis',
+          creator: 'Franz Kafka',
+          genre: 'Fiction & Classics',
+          moods: ['Melancholy', 'Late Night'],
+          durationMins: 130,
+          coverIndex: 3,
+          blurb: 'Gregor Samsa wakes one morning transformed into a giant insect, sparking an unforgettable exploration of family, alienation, and duty.',
+          highlights: [
+            'Part I: Waking up transformed and missing the morning train',
+            'Part II: Grete’s care and the shifting household dynamic',
+            'Part III: The violin scene and final resolution',
+          ],
+        },
+        {
+          id: 'item_24',
+          category: 'music',
+          type: 'Playlist',
+          title: 'Morning Sunlight & Upbeat Indie Pop',
+          creator: 'Daybreak FM',
+          genre: 'Indie & Acoustic',
+          moods: ['Energized', 'Inspired', 'Chill'],
+          durationMins: 30,
+          coverIndex: 2,
+          blurb: 'Bright tambourines, jangly guitars, and optimistic choruses to shake off grogginess in 30 minutes flat.',
+          highlights: [
+            '01. Fresh Brewed Sunshine (3:04)',
+            '02. Bicycle Bell (2:51)',
+            '03. Green Light District (3:19)',
+            '04. Open Windows (3:12)',
+          ],
+        },
+        {
+          id: 'item_25',
+          category: 'reading',
+          type: 'Book',
+          title: 'The Design of Everyday Things',
+          creator: 'Don Norman',
+          genre: 'Tech & Design',
+          moods: ['Inspired', 'Focus / Study'],
+          durationMins: 360,
+          coverIndex: 1,
+          blurb: 'Why some doors make you push when you should pull—and how affordances, signifiers, and feedback shape great product design.',
+          highlights: [
+            'Ch. 1: The Psychopathology of Everyday Things',
+            'Ch. 2: The Psychology of Everyday Actions (Seven Stages)',
+            'Ch. 4: Knowing What to Do (Constraints & Mapping)',
+          ],
+        },
+        {
+          id: 'item_26',
+          category: 'music',
+          type: 'Playlist',
+          title: 'Ambient Space Drift (3-Hour Deep Immersion)',
+          creator: 'Orbital Soundscapes',
+          genre: 'Lo-Fi & Ambient',
+          moods: ['Focus / Study', 'Late Night', 'Chill'],
+          durationMins: 180,
+          coverIndex: 5,
+          blurb: 'Seamless, beatless cosmic pads and warm analog drones built for marathon study blocks, reading sci-fi, or winding down.',
+          highlights: [
+            '01. Lagrange Point L2 (24:00)',
+            '02. Aurora Borealis Drift (31:15)',
+            '03. Quiet Orbit (28:40)',
+            '04. Deep Field Horizon (35:10)',
+          ],
+        },
+        {
+          id: 'item_27',
+          category: 'reading',
+          type: 'Book',
+          title: 'Malgudi Days',
+          creator: 'R. K. Narayan',
+          genre: 'Indian Fiction & Literature',
+          moods: ['Chill', 'Inspired', 'Melancholy'],
+          durationMins: 210,
+          coverIndex: 1,
+          blurb: 'Charming, gentle vignettes of everyday life in the fictional South Indian town of Malgudi—full of warmth, humor, and humanity.',
+          highlights: [
+            'Story 1: An Astrologer’s Day',
+            'Story 4: Swami and Friends Excerpt',
+            'Story 9: The Missing Mail',
+          ],
+        },
+        {
+          id: 'item_28',
+          category: 'reading',
+          type: 'Book',
+          title: 'The White Tiger',
+          creator: 'Aravind Adiga',
+          genre: 'Indian Fiction & Literature',
+          moods: ['Energized', 'Adventurous', 'Late Night'],
+          durationMins: 280,
+          coverIndex: 4,
+          blurb: 'A razor-sharp, darkly witty epistolary novel following Balram Halwai’s audacious rise from a rural village to entrepreneur in Bengaluru.',
+          highlights: [
+            'Night 1: Letters from Electronics City, Bengaluru',
+            'Night 3: Life inside the Darkness vs. the Light',
+            'Night 6: The fateful choice in New Delhi',
+          ],
+        },
+        {
+          id: 'item_29',
+          category: 'reading',
+          type: 'Book',
+          title: 'Ikigai: The Japanese Secret to a Long and Happy Life',
+          creator: 'Héctor García & Francesc Miralles',
+          genre: 'Self-Growth',
+          moods: ['Chill', 'Inspired'],
+          durationMins: 175,
+          coverIndex: 2,
+          blurb: 'A soothing, uplifting exploration of purpose, flow, and mindful daily rituals from the centenarians of Okinawa.',
+          highlights: [
+            'Ch. 1: What makes your life worth living?',
+            'Ch. 4: Finding flow in everything you do',
+            'Ch. 8: The 10 rules of Ikigai',
+          ],
+        },
+        {
+          id: 'item_30',
+          category: 'reading',
+          type: 'Book',
+          title: 'The Midnight Library',
+          creator: 'Matt Haig',
+          genre: 'Fiction & Classics',
+          moods: ['Melancholy', 'Inspired', 'Late Night'],
+          durationMins: 260,
+          coverIndex: 3,
+          blurb: 'Between life and death lies a library where every book lets you try another life you could have lived—until you discover what truly matters.',
+          highlights: [
+            '00:00:00 — Entering the infinite green shelves',
+            'Life 4 — The glaciologist in the Arctic Circle',
+            'Final Entry — Choosing the root life',
+          ],
+        },
+        {
+          id: 'item_31',
+          category: 'reading',
+          type: 'Book',
+          title: 'Wings of Fire: An Autobiography',
+          creator: 'A. P. J. Abdul Kalam',
+          genre: 'Essays & Non-Fiction',
+          moods: ['Inspired', 'Energized', 'Focus / Study'],
+          durationMins: 240,
+          coverIndex: 0,
+          blurb: 'The deeply motivating journey of Dr. Kalam from a modest boat-owner’s family in Rameswaram to leading India’s space and missile programs.',
+          highlights: [
+            'Part I: Childhood in Rameswaram & early teachers',
+            'Part II: Building SLV-3 at ISRO',
+            'Part IV: Vision for young minds & resilience',
+          ],
+        },
+        {
+          id: 'item_32',
+          category: 'reading',
+          type: 'Book',
+          title: 'And Then There Were None',
+          creator: 'Agatha Christie',
+          genre: 'Mystery & Thriller',
+          moods: ['Adventurous', 'Late Night', 'Energized'],
+          durationMins: 230,
+          coverIndex: 7,
+          blurb: 'Ten strangers are invited to an isolated island mansion off the Devon coast—and realize one of them is a calculating killer.',
+          highlights: [
+            'Ch. 1–3: Arrival on Soldier Island & the gramophone accusation',
+            'Ch. 7–11: Searching the island with no boat in sight',
+            'Epilogue: The bottle confession found at sea',
+          ],
+        },
+        {
+          id: 'item_33',
+          category: 'reading',
+          type: 'Book',
+          title: 'The Namesake',
+          creator: 'Jhumpa Lahiri',
+          genre: 'Indian Fiction & Literature',
+          moods: ['Melancholy', 'Chill'],
+          durationMins: 295,
+          coverIndex: 6,
+          blurb: 'A tender, richly observed family story spanning Kolkata and Cambridge as Gogol Ganguli navigates identity, heritage, and belonging.',
+          highlights: [
+            'Ch. 1: Ashima’s winter in Massachusetts & a pet name',
+            'Ch. 5: Trains, books, and the story behind Nikolai Gogol',
+            'Ch. 11: Returning home with quiet understanding',
+          ],
+        },
+        {
+          id: 'item_34',
+          category: 'reading',
+          type: 'Book',
+          title: 'Show Your Work!',
+          creator: 'Austin Kleon',
+          genre: 'Self-Growth',
+          moods: ['Energized', 'Inspired'],
+          durationMins: 55,
+          coverIndex: 1,
+          blurb: 'A punchy, illustrated manifesto on sharing your learning process, building projects in public, and finding your creative community.',
+          highlights: [
+            'Way 1: You don’t have to be a genius (Be a scenius)',
+            'Way 3: Share something small every day',
+            'Way 7: Don’t turn into human spam',
+          ],
+        },
+      ];
+
+      // Application State (Default to 'reading' so Books are showcased immediately after Mood selection)
+      let customItems = loadCustomItems();
+      let savedIds = loadSavedIds();
+      let state = {
+        mode: 'reading', // 'reading' | 'all' | 'music'
+        selectedMoods: [], // array of mood strings; empty means All
+        genre: 'all',
+        timeChip: 'any', // 'any' | '15' | '30' | '60' | '120plus'
+        maxMinutes: 480, // 480 means Any
+        search: '',
+        sort: 'featured',
+      };
+
+      let activePreviewItemId = null;
+      let isPreviewSurpriseMode = false;
+
+      // Persistence Helpers
+      function loadSavedIds() {
+        try {
+          const raw = localStorage.getItem(SAVED_STORAGE_KEY);
+          const parsed = raw ? JSON.parse(raw) : [];
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (e) {
+          return [];
+        }
+      }
+
+      function saveSavedIds() {
+        try {
+          localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(savedIds));
+        } catch (e) {
+          console.error(e);
+        }
+      }
+
+      function loadCustomItems() {
+        try {
+          const raw = localStorage.getItem(CUSTOM_STORAGE_KEY);
+          const parsed = raw ? JSON.parse(raw) : [];
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (e) {
+          return [];
+        }
+      }
+
+      function saveCustomItems() {
+        try {
+          localStorage.setItem(CUSTOM_STORAGE_KEY, JSON.stringify(customItems));
+        } catch (e) {
+          console.error(e);
+        }
+      }
+
+      function getAllItems() {
+        return [...customItems, ...CURATED_ITEMS];
+      }
+
+      // Theme Management
+      function initTheme() {
+        const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+        const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        const isDark = savedTheme ? savedTheme === 'dark' : prefersDark;
+        document.documentElement.classList.toggle('dark', isDark);
+      }
+
+      function toggleTheme() {
+        const isDark = document.documentElement.classList.toggle('dark');
+        localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');
+      }
+
+      // Formatting Helpers
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#039;');
+      }
+
+      function formatDuration(mins, category) {
+        const verb = category === 'music' ? 'listen' : 'read';
+        if (mins < 60) {
+          return `${mins} min ${verb}`;
+        }
+        const hrs = mins / 60;
+        const formattedHrs = Number.isInteger(hrs) ? hrs : hrs.toFixed(1);
+        return `${formattedHrs} hr ${verb}`;
+      }
+
+      function formatShortDuration(mins) {
+        if (mins >= 480) return 'Any';
+        if (mins < 60) return `≤ ${mins}m`;
+        const hrs = (mins / 60).toFixed(1).replace(/\.0$/, '');
+        return `≤ ${hrs}h`;
+      }
+
+      function showToast(message, type = 'success') {
+        const container = document.getElementById('toastContainer');
+        const el = document.createElement('div');
+        const styles =
+          type === 'error'
+            ? 'bg-rose-600 text-white'
+            : type === 'info'
+            ? 'bg-slate-800 dark:bg-slate-700 text-white'
+            : 'bg-indigo-600 text-white';
+
+        el.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-semibold transition-all duration-200 ${styles}`;
+        el.textContent = message;
+        container.appendChild(el);
+
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transform = 'translateY(6px)';
+          setTimeout(() => el.remove(), 220);
+        }, 2500);
+      }
+
+      // Custom SVG Cover Thumbnail Generator (Zero external images)
+      function buildCoverArtSvg(item) {
+        if (item.category === 'music') {
+          return `
+            <svg viewBox="0 0 120 120" class="w-16 h-16 opacity-90 shrink-0" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="60" cy="60" r="50" fill="white" fill-opacity="0.14" stroke="white" stroke-opacity="0.35" stroke-width="2"/>
+              <circle cx="60" cy="60" r="34" stroke="white" stroke-opacity="0.25" stroke-width="1.5" stroke-dasharray="4 4"/>
+              <circle cx="60" cy="60" r="14" fill="white" fill-opacity="0.9"/>
+              <circle cx="60" cy="60" r="4" fill="#312e81"/>
+              <path d="M88 26V64C88 68.4183 84.4183 72 80 72C75.5817 72 72 68.4183 72 64C72 59.5817 75.5817 56 80 56C81.45 56 82.8 56.38 84 57.05V32L100 28V56" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          `;
+        }
+        if (item.type === 'Article') {
+          return `
+            <svg viewBox="0 0 120 120" class="w-16 h-16 opacity-90 shrink-0" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="26" y="18" width="68" height="84" rx="10" fill="white" fill-opacity="0.18" stroke="white" stroke-opacity="0.4" stroke-width="2"/>
+              <line x1="40" y1="38" x2="80" y2="38" stroke="white" stroke-width="3.5" stroke-linecap="round"/>
+              <line x1="40" y1="52" x2="76" y2="52" stroke="white" stroke-opacity="0.8" stroke-width="2.5" stroke-linecap="round"/>
+              <line x1="40" y1="64" x2="80" y2="64" stroke="white" stroke-opacity="0.8" stroke-width="2.5" stroke-linecap="round"/>
+              <line x1="40" y1="76" x2="64" y2="76" stroke="white" stroke-opacity="0.8" stroke-width="2.5" stroke-linecap="round"/>
+            </svg>
+          `;
+        }
+        return `
+          <svg viewBox="0 0 120 120" class="w-16 h-16 opacity-90 shrink-0" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M24 28C24 23.5817 27.5817 20 32 20H56C58.2091 20 60 21.7909 60 24V96C60 93.7909 58.2091 92 56 92H32C27.5817 92 24 88.4183 24 84V28Z" fill="white" fill-opacity="0.22" stroke="white" stroke-opacity="0.45" stroke-width="2"/>
+            <path d="M96 28C96 23.5817 92.4183 20 88 20H64C61.7909 20 60 21.7909 60 24V96C60 93.7909 61.7909 92 64 92H88C92.4183 92 96 88.4183 96 84V28Z" fill="white" fill-opacity="0.14" stroke="white" stroke-opacity="0.45" stroke-width="2"/>
+            <line x1="34" y1="38" x2="50" y2="38" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
+            <line x1="34" y1="50" x2="48" y2="50" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
+            <line x1="70" y1="38" x2="86" y2="38" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>
+        `;
+      }
+
+      // Render Mode Tabs & Genre Dropdown Options
+      function renderFilterControls() {
+        // Mode tabs
+        document.querySelectorAll('.mode-tab').forEach((tab) => {
+          const isSelected = tab.getAttribute('data-mode') === state.mode;
+          tab.className = isSelected
+            ? 'mode-tab flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-sm transition'
+            : 'mode-tab flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
+        });
+
+        // Populate Genre Select based on active mode
+        const genreSelect = document.getElementById('genreSelect');
+        let genresHtml = `<option value="all">All Genres</option>`;
+
+        if (state.mode === 'all' || state.mode === 'reading') {
+          genresHtml += `<optgroup label="Reading Genres">`;
+          READING_GENRES.forEach((g) => {
+            genresHtml += `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`;
+          });
+          genresHtml += `</optgroup>`;
+        }
+
+        if (state.mode === 'all' || state.mode === 'music') {
+          genresHtml += `<optgroup label="Music & Playlist Genres">`;
+          MUSIC_GENRES.forEach((g) => {
+            genresHtml += `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`;
+          });
+          genresHtml += `</optgroup>`;
+        }
+
+        genreSelect.innerHTML = genresHtml;
+        if ([...genreSelect.options].some((opt) => opt.value === state.genre)) {
+          genreSelect.value = state.genre;
+        } else {
+          state.genre = 'all';
+          genreSelect.value = 'all';
+        }
+
+        // Step 1 Visual Mood Cards Grid
+        const moodContainer = document.getElementById('moodPillsContainer');
+        const isAllMoods = state.selectedMoods.length === 0;
+
+        moodContainer.innerHTML = MOODS.map((m) => {
+          const active = state.selectedMoods.includes(m.id);
+          return `
+            <button
+              type="button"
+              data-mood="${escapeHtml(m.id)}"
+              aria-pressed="${active}"
+              class="text-left p-3.5 rounded-2xl border-2 transition-all flex flex-col justify-between gap-2.5 group relative overflow-hidden ${
+                active
+                  ? `${m.ring} ring-4 shadow-md -translate-y-0.5`
+                  : 'bg-stone-50/80 dark:bg-slate-950/80 border-stone-200/80 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-slate-700 hover:bg-white dark:hover:bg-slate-900'
+              }"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br ${m.accent} text-white flex items-center justify-center shadow-sm shrink-0">
+                  <i data-lucide="${m.icon}" class="w-4 h-4"></i>
+                </div>
+                <span class="w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold transition ${
+                  active
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-stone-200/70 dark:bg-slate-800 text-transparent group-hover:text-slate-400'
+                }">
+                  ✓
+                </span>
+              </div>
+
+              <div>
+                <div class="font-bold text-sm text-slate-900 dark:text-white leading-tight">
+                  ${escapeHtml(m.label)}
+                </div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                  ${escapeHtml(m.desc)}
+                </div>
+              </div>
+            </button>
+          `;
+        }).join('');
+
+        // Update Step 1 & Step 2 Headings dynamically based on selected mood(s)
+        const moodLabelText = state.selectedMoods.join(' + ');
+        document.getElementById('activeMoodHint').textContent = isAllMoods
+          ? 'Showing all moods (tap any card to filter)'
+          : `Active Mood: ${moodLabelText}`;
+
+        const headingEl = document.getElementById('resultsHeading');
+        const subheadingEl = document.getElementById('resultsSubheading');
+
+        if (state.mode === 'music') {
+          headingEl.textContent = isAllMoods
+            ? 'Recommended Playlists & Soundtracks'
+            : `Playlists for a "${moodLabelText}" Mood`;
+          subheadingEl.textContent = isAllMoods
+            ? 'Curated soundtracks for focus, relaxation, and late-night sessions.'
+            : `Soundtracks matched to your ${moodLabelText.toLowerCase()} vibe.`;
+        } else if (state.mode === 'all') {
+          headingEl.textContent = isAllMoods
+            ? 'Recommended Books & Playlists'
+            : `Books & Playlists for "${moodLabelText}"`;
+          subheadingEl.textContent = 'Books are prioritized at the top, followed by matching playlists.';
+        } else {
+          headingEl.textContent = isAllMoods
+            ? 'Your Recommended Books'
+            : `Recommended Books for a "${moodLabelText}" Mood`;
+          subheadingEl.textContent = isAllMoods
+            ? 'Explore short essays and full-length books—or select a mood in Step 1 to narrow down.'
+            : `Handpicked books & essays tailored to your ${moodLabelText.toLowerCase()} mood.`;
+        }
+
+        // Time Chips
+        document.querySelectorAll('.time-chip').forEach((chip) => {
+          const isCurrent = chip.getAttribute('data-time') === state.timeChip;
+          chip.className = isCurrent
+            ? 'time-chip px-3 py-1 rounded-xl text-xs font-bold bg-amber-500 text-white shadow-sm transition'
+            : 'time-chip px-3 py-1 rounded-xl text-xs font-semibold bg-stone-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-stone-200/80 dark:hover:bg-slate-700 transition';
+        });
+
+        // Time Slider
+        const slider = document.getElementById('timeSlider');
+        slider.value = state.maxMinutes;
+        document.getElementById('timeSliderLabel').textContent =
+          state.timeChip === '120plus' ? '2+ hrs' : formatShortDuration(state.maxMinutes);
+
+        // Saved Badge Count
+        document.getElementById('savedCountBadge').textContent = savedIds.length;
+        document.getElementById('drawerSavedCount').textContent = savedIds.length;
+      }
+
+      // Filter & Sort Logic (Prioritizes Books first when in 'all' mode)
+      function getFilteredItems() {
+        const query = state.search.trim().toLowerCase();
+
+        const filtered = getAllItems().filter((item) => {
+          // Mode filter
+          if (state.mode === 'reading' && item.category !== 'reading') return false;
+          if (state.mode === 'music' && item.category !== 'music') return false;
+
+          // Genre filter
+          if (state.genre !== 'all' && item.genre !== state.genre) return false;
+
+          // Multi-select Mood filter (matches if item has ANY of the selected moods)
+          if (state.selectedMoods.length > 0) {
+            const hasMatchingMood = state.selectedMoods.some((m) => item.moods.includes(m));
+            if (!hasMatchingMood) return false;
+          }
+
+          // Time filter
+          if (state.timeChip === '120plus') {
+            if (item.durationMins < 120) return false;
+          } else if (state.maxMinutes < 480) {
+            if (item.durationMins > state.maxMinutes) return false;
+          }
+
+          // Search keyword filter
+          if (query) {
+            const searchable = [
+              item.title,
+              item.creator,
+              item.genre,
+              item.type,
+              item.blurb,
+              ...(item.moods || []),
+              ...(item.highlights || []),
+            ]
+              .join(' ')
+              .toLowerCase();
+            if (!searchable.includes(query)) return false;
+          }
+
+          return true;
+        });
+
+        // Sort: Prioritize Books first in 'all' mode when using featured order, and boost multi-mood matches
+        if (state.sort === 'shortest') {
+          filtered.sort((a, b) => a.durationMins - b.durationMins);
+        } else if (state.sort === 'longest') {
+          filtered.sort((a, b) => b.durationMins - a.durationMins);
+        } else if (state.sort === 'title') {
+          filtered.sort((a, b) => a.title.localeCompare(b.title));
+        } else {
+          filtered.sort((a, b) => {
+            if (state.mode === 'all' && a.category !== b.category) {
+              return a.category === 'reading' ? -1 : 1;
+            }
+            if (state.selectedMoods.length > 1) {
+              const aMatches = state.selectedMoods.filter((m) => a.moods.includes(m)).length;
+              const bMatches = state.selectedMoods.filter((m) => b.moods.includes(m)).length;
+              if (bMatches !== aMatches) return bMatches - aMatches;
+            }
+            return 0;
+          });
+        }
+
+        return filtered;
+      }
+
+      // Render Recommendation Cards
+      function renderCards() {
+        const items = getFilteredItems();
+        const grid = document.getElementById('cardsGrid');
+        const emptyState = document.getElementById('emptyState');
+
+        document.getElementById('resultsCountBadge').textContent = `${items.length} pick${items.length === 1 ? '' : 's'}`;
+
+        if (items.length === 0) {
+          grid.innerHTML = '';
+          grid.classList.add('hidden');
+          emptyState.classList.remove('hidden');
+          lucide.createIcons();
+          return;
+        }
+
+        emptyState.classList.add('hidden');
+        grid.classList.remove('hidden');
+
+        grid.innerHTML = items
+          .map((item) => {
+            const isSaved = savedIds.includes(item.id);
+            const gradient = COVER_THEMES[item.coverIndex % COVER_THEMES.length];
+            const matchedMoods = state.selectedMoods.filter((m) => item.moods.includes(m));
+
+            const typeIcon =
+              item.category === 'music'
+                ? 'music'
+                : item.type === 'Article'
+                ? 'file-text'
+                : 'book-open';
+
+            const previewBtnLabel =
+              item.category === 'music' ? 'Tracklist' : item.type === 'Article' ? 'Takeaways' : 'Chapters';
+
+            return `
+              <article class="card-enter bg-white dark:bg-slate-900 rounded-2xl border border-stone-200/90 dark:border-slate-800 shadow-sm hover:shadow-md hover:border-indigo-300 dark:hover:border-indigo-500/50 transition-all flex flex-col overflow-hidden group">
+                <!-- Custom SVG Cover Art Banner -->
+                <div class="bg-gradient-to-br ${gradient} p-4 text-white flex items-center justify-between gap-3 relative overflow-hidden">
+                  <div class="space-y-2 z-10 min-w-0">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-black/25 backdrop-blur-sm border border-white/20">
+                        <i data-lucide="${typeIcon}" class="w-3 h-3"></i>
+                        <span>${escapeHtml(item.type)}</span>
+                      </span>
+
+                      <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/20 backdrop-blur-sm">
+                        <i data-lucide="clock" class="w-3 h-3"></i>
+                        <span>${escapeHtml(formatDuration(item.durationMins, item.category))}</span>
+                      </span>
+                    </div>
+
+                    <div class="text-[11px] font-semibold text-white/90 truncate">
+                      ${escapeHtml(item.genre)}
+                    </div>
+                  </div>
+
+                  ${buildCoverArtSvg(item)}
+                </div>
+
+                <!-- Card Body -->
+                <div class="p-5 flex-1 flex flex-col justify-between space-y-4">
+                  <div class="space-y-2.5">
+                    ${
+                      matchedMoods.length > 0
+                        ? `<div class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/25">
+                            <span>✓ Matches ${escapeHtml(matchedMoods.join(' & '))}</span>
+                          </div>`
+                        : ''
+                    }
+
+                    <div>
+                      <h3 class="editorial-title text-xl font-semibold text-slate-900 dark:text-white leading-snug group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition">
+                        ${escapeHtml(item.title)}
+                      </h3>
+                      <p class="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
+                        by ${escapeHtml(item.creator)}
+                      </p>
+                    </div>
+
+                    <!-- Mood Tags -->
+                    <div class="flex flex-wrap gap-1.5">
+                      ${item.moods
+                        .map((m) => {
+                          const isHighlighted = state.selectedMoods.includes(m);
+                          return `
+                        <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
+                          isHighlighted
+                            ? 'bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/30'
+                            : 'bg-stone-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-stone-200/70 dark:border-slate-700'
+                        }">
+                          ${escapeHtml(m)}
+                        </span>
+                      `;
+                        })
+                        .join('')}
+                    </div>
+
+                    <!-- Why This Fits Blurb -->
+                    <p class="text-xs sm:text-[13px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                      ${escapeHtml(item.blurb)}
+                    </p>
+                  </div>
+
+                  <!-- Card Footer Actions -->
+                  <div class="pt-3 border-t border-stone-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      data-preview-id="${item.id}"
+                      class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 transition"
+                    >
+                      <i data-lucide="${item.category === 'music' ? 'list-music' : 'book-marked'}" class="w-3.5 h-3.5"></i>
+                      <span>Preview ${previewBtnLabel}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-toggle-save="${item.id}"
+                      class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                        isSaved
+                          ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-500/40'
+                          : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-stone-200 dark:border-slate-700 hover:bg-stone-50 dark:hover:bg-slate-800'
+                      }"
+                    >
+                      <i data-lucide="bookmark" class="w-3.5 h-3.5 ${isSaved ? 'fill-current text-amber-500' : ''}"></i>
+                      <span>${isSaved ? 'Saved' : 'Save'}</span>
+                    </button>
+                  </div>
+                </div>
+              </article>
+            `;
+          })
+          .join('');
+
+        lucide.createIcons();
+      }
+
+      // Open Preview / Surprise Modal
+      function openPreviewModal(item, isSurprise = false) {
+        if (!item) return;
+        activePreviewItemId = item.id;
+        isPreviewSurpriseMode = isSurprise;
+
+        const gradient = COVER_THEMES[item.coverIndex % COVER_THEMES.length];
+        const banner = document.getElementById('previewCoverBanner');
+        banner.className = `relative p-6 text-white flex flex-col justify-between min-h-[168px] bg-gradient-to-br ${gradient}`;
+
+        const typeIcon =
+          item.category === 'music'
+            ? 'music'
+            : item.type === 'Article'
+            ? 'file-text'
+            : 'book-open';
+
+        document.getElementById('previewTypeBadge').innerHTML = `
+          <i data-lucide="${typeIcon}" class="w-3.5 h-3.5"></i>
+          <span>${escapeHtml(item.type)}</span>
+        `;
+
+        const surpriseLabel = document.getElementById('previewSurpriseLabel');
+        const reshuffleBtn = document.getElementById('btnPreviewReshuffle');
+        if (isSurprise) {
+          surpriseLabel.classList.remove('hidden');
+          reshuffleBtn.classList.remove('hidden');
+        } else {
+          surpriseLabel.classList.add('hidden');
+          reshuffleBtn.classList.add('hidden');
+        }
+
+        document.getElementById('previewTitle').textContent = item.title;
+        document.getElementById('previewCreator').textContent = `by ${item.creator}`;
+        document.getElementById('previewTimeBadge').innerHTML = `
+          <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+          <span>${escapeHtml(formatDuration(item.durationMins, item.category))}</span>
+        `;
+        document.getElementById('previewGenreBadge').textContent = item.genre;
+
+        document.getElementById('previewMoodTags').innerHTML = item.moods
+          .map(
+            (m) => `
+            <span class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-200/70 dark:border-amber-500/20">
+              ${escapeHtml(m)}
+            </span>
+          `
+          )
+          .join('');
+
+        document.getElementById('previewBlurb').textContent = item.blurb;
+
+        const headingText =
+          item.category === 'music'
+            ? 'Sample Tracklist'
+            : item.type === 'Article'
+            ? 'Key Takeaways & Outline'
+            : 'Sample Chapters & Arcs';
+
+        document.getElementById('previewItemsHeading').innerHTML = `
+          <i data-lucide="${item.category === 'music' ? 'list-music' : 'book-open'}" class="w-4 h-4 text-indigo-500"></i>
+          <span>${headingText}</span>
+        `;
+
+        const highlights = item.highlights && item.highlights.length > 0 ? item.highlights : ['Curated entry ready to enjoy.'];
+        document.getElementById('previewItemsList').innerHTML = highlights
+          .map(
+            (line, i) => `
+            <li class="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-slate-950 border border-stone-200/70 dark:border-slate-800 text-xs sm:text-sm text-slate-700 dark:text-slate-300">
+              <span class="w-5 h-5 rounded-md bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.2">
+                ${i + 1}
+              </span>
+              <span>${escapeHtml(line)}</span>
+            </li>
+          `
+          )
+          .join('');
+
+        syncPreviewSaveButton();
+        document.getElementById('previewModal').classList.remove('hidden');
+        lucide.createIcons();
+      }
+
+      function syncPreviewSaveButton() {
+        if (!activePreviewItemId) return;
+        const isSaved = savedIds.includes(activePreviewItemId);
+        const btn = document.getElementById('btnPreviewSave');
+        btn.className = isSaved
+          ? 'inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-500/40 transition'
+          : 'inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition';
+
+        btn.innerHTML = `
+          <i data-lucide="bookmark" class="w-4 h-4 ${isSaved ? 'fill-current' : ''}"></i>
+          <span>${isSaved ? 'Saved in My List' : 'Save to My List'}</span>
+        `;
+        lucide.createIcons();
+      }
+
+      function closePreviewModal() {
+        activePreviewItemId = null;
+        document.getElementById('previewModal').classList.add('hidden');
+      }
+      // Trigger Surprise Me Randomizer (Prioritizes matching books for current mood)
+      function triggerSurpriseMe() {
+        const pool = getFilteredItems();
+        const bookPool = pool.filter((i) => i.category === 'reading');
+        const source = bookPool.length > 0 ? bookPool : pool.length > 0 ? pool : getAllItems().filter((i) => i.category === 'reading');
+        if (source.length === 0) return;
+
+        let chosen = source[Math.floor(Math.random() * source.length)];
+        if (source.length > 1 && chosen.id === activePreviewItemId) {
+          const others = source.filter((i) => i.id !== activePreviewItemId);
+          chosen = others[Math.floor(Math.random() * others.length)];
+        }
+        openPreviewModal(chosen, true);
+      }
+
+      // Toggle Bookmark Save
+      function toggleSaveItem(itemId) {
+        const idx = savedIds.indexOf(itemId);
+        if (idx >= 0) {
+          savedIds.splice(idx, 1);
+          showToast('Removed from Saved List.', 'info');
+        } else {
+          savedIds.unshift(itemId);
+          showToast('Saved to your list!');
+        }
+        saveSavedIds();
+        renderFilterControls();
+        renderCards();
+        renderSavedDrawer();
+        syncPreviewSaveButton();
+      }
+
+      // Render Saved List Drawer
+      function renderSavedDrawer() {
+        const listEl = document.getElementById('savedDrawerList');
+        const allMap = new Map(getAllItems().map((item) => [item.id, item]));
+        const savedItems = savedIds.map((id) => allMap.get(id)).filter(Boolean);
+
+        if (savedItems.length === 0) {
+          listEl.innerHTML = `
+            <div class="py-14 px-4 text-center space-y-2.5">
+              <div class="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-500/10 text-amber-500 flex items-center justify-center mx-auto">
+                <i data-lucide="bookmark" class="w-6 h-6"></i>
+              </div>
+              <div class="text-sm font-bold text-slate-800 dark:text-white">Your Saved List is empty</div>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Bookmark books, articles, or playlists to build your personal queue.</p>
+            </div>
+          `;
+          lucide.createIcons();
+          return;
+        }
+
+        listEl.innerHTML = savedItems
+          .map(
+            (item) => `
+            <div class="p-3.5 rounded-xl bg-stone-50 dark:bg-slate-950 border border-stone-200/80 dark:border-slate-800 flex items-start justify-between gap-3">
+              <div class="min-w-0 space-y-1">
+                <div class="flex items-center gap-1.5 text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                  <span>${escapeHtml(item.type)}</span>
+                  <span>·</span>
+                  <span>${escapeHtml(formatDuration(item.durationMins, item.category))}</span>
+                </div>
+                <button type="button" data-preview-id="${item.id}" class="text-left font-bold text-sm text-slate-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-400 line-clamp-1">
+                  ${escapeHtml(item.title)}
+                </button>
+                <div class="text-xs text-slate-500 dark:text-slate-400 truncate">by ${escapeHtml(item.creator)}</div>
+              </div>
+
+              <button
+                type="button"
+                data-toggle-save="${item.id}"
+                title="Remove from saved"
+                class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition shrink-0"
+              >
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+          `
+          )
+          .join('');
+
+        lucide.createIcons();
+      }
+
+      // Add Custom Pick Modal Setup
+      function openAddPickModal() {
+        syncNewPickGenres();
+        const moodBoxWrap = document.getElementById('newMoodCheckboxes');
+        moodBoxWrap.innerHTML = MOODS.map(
+          (m, idx) => `
+          <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-stone-50 dark:bg-slate-950 border border-stone-200 dark:border-slate-800 cursor-pointer select-none hover:border-indigo-400">
+            <input type="checkbox" name="newPickMood" value="${escapeHtml(m.id)}" ${idx === 0 ? 'checked' : ''} class="rounded text-indigo-600 focus:ring-indigo-500" />
+            <span>${escapeHtml(m.label)}</span>
+          </label>
+        `
+        ).join('');
+
+        document.getElementById('addPickModal').classList.remove('hidden');
+      }
+
+      function syncNewPickGenres() {
+        const typeVal = document.getElementById('newTypeField').value;
+        const genreSelect = document.getElementById('newGenreField');
+        const list = typeVal === 'Playlist' ? MUSIC_GENRES : READING_GENRES;
+        genreSelect.innerHTML = list.map((g) => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join('');
+      }
+
+      function closeAddPickModal() {
+        document.getElementById('addPickModal').classList.add('hidden');
+      }
+
+      // Reset All Filters
+      function resetFilters() {
+        state.mode = 'reading';
+        state.selectedMoods = [];
+        state.genre = 'all';
+        state.timeChip = 'any';
+        state.maxMinutes = 480;
+        state.search = '';
+        state.sort = 'featured';
+
+        document.getElementById('searchInput').value = '';
+        document.getElementById('sortSelect').value = 'featured';
+        renderAll();
+      }
+
+      function renderAll() {
+        renderFilterControls();
+        renderCards();
+      }
+
+      // Bind Event Listeners
+      function bindEvents() {
+        // Theme toggle
+        document.getElementById('btnThemeToggle').addEventListener('click', toggleTheme);
+
+        // Mode tabs
+        document.querySelectorAll('.mode-tab').forEach((tab) => {
+          tab.addEventListener('click', () => {
+            state.mode = tab.getAttribute('data-mode');
+            renderAll();
+          });
+        });
+
+        // Search input
+        document.getElementById('searchInput').addEventListener('input', (e) => {
+          state.search = e.target.value;
+          renderCards();
+        });
+
+        // Genre select
+        document.getElementById('genreSelect').addEventListener('change', (e) => {
+          state.genre = e.target.value;
+          renderCards();
+        });
+
+        // Sort select
+        document.getElementById('sortSelect').addEventListener('change', (e) => {
+          state.sort = e.target.value;
+          renderCards();
+        });
+
+        // Step 1 Mood Cards (delegated) — updates Step 2 books immediately and scrolls smoothly on mobile
+        document.getElementById('moodPillsContainer').addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-mood]');
+          if (!btn) return;
+          const mood = btn.getAttribute('data-mood');
+
+          const idx = state.selectedMoods.indexOf(mood);
+          if (idx >= 0) {
+            state.selectedMoods.splice(idx, 1);
+          } else {
+            state.selectedMoods.push(mood);
+          }
+          renderAll();
+
+          if (state.selectedMoods.length === 1 && window.innerWidth < 768) {
+            const step2 = document.getElementById('step2Section');
+            if (step2) step2.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        });
+
+        document.getElementById('btnClearMoods').addEventListener('click', () => {
+          state.selectedMoods = [];
+          renderAll();
+        });
+
+        // Time chips
+        document.querySelectorAll('.time-chip').forEach((chip) => {
+          chip.addEventListener('click', () => {
+            const val = chip.getAttribute('data-time');
+            state.timeChip = val;
+            if (val === 'any') state.maxMinutes = 480;
+            else if (val === '15') state.maxMinutes = 15;
+            else if (val === '30') state.maxMinutes = 30;
+            else if (val === '60') state.maxMinutes = 60;
+            else if (val === '120plus') state.maxMinutes = 480;
+            renderAll();
+          });
+        });
+
+        // Time slider
+        document.getElementById('timeSlider').addEventListener('input', (e) => {
+          const mins = parseInt(e.target.value, 10);
+          state.maxMinutes = mins;
+          if (mins >= 480) state.timeChip = 'any';
+          else if (mins === 15) state.timeChip = '15';
+          else if (mins === 30) state.timeChip = '30';
+          else if (mins === 60) state.timeChip = '60';
+          else state.timeChip = 'custom';
+
+          document.getElementById('timeSliderLabel').textContent = formatShortDuration(mins);
+          document.querySelectorAll('.time-chip').forEach((chip) => {
+            const isCurrent = chip.getAttribute('data-time') === state.timeChip;
+            chip.className = isCurrent
+              ? 'time-chip px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500 text-white shadow-sm transition'
+              : 'time-chip px-3 py-1.5 rounded-xl text-xs font-semibold bg-stone-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-stone-200/80 dark:hover:bg-slate-700 transition';
+          });
+          renderCards();
+        });
+
+        // Reset Filters
+        document.getElementById('btnResetFilters').addEventListener('click', () => {
+          resetFilters();
+          showToast('Filters reset.', 'info');
+        });
+        document.getElementById('btnEmptyClearFilters').addEventListener('click', resetFilters);
+        // Surprise Me & Pick a Random Book for This Mood
+        document.getElementById('btnSurprise').addEventListener('click', triggerSurpriseMe);
+        document.getElementById('btnMoodRandomBook').addEventListener('click', triggerSurpriseMe);
+        document.getElementById('btnPreviewReshuffle').addEventListener('click', triggerSurpriseMe);
+
+        // Delegated Card Actions (Preview & Save)
+        document.body.addEventListener('click', (e) => {
+          const previewBtn = e.target.closest('[data-preview-id]');
+          if (previewBtn) {
+            const id = previewBtn.getAttribute('data-preview-id');
+            const item = getAllItems().find((i) => i.id === id);
+            if (item) {
+              document.getElementById('savedDrawerBackdrop').classList.add('hidden');
+              openPreviewModal(item, false);
+            }
+            return;
+          }
+
+          const saveBtn = e.target.closest('[data-toggle-save]');
+          if (saveBtn) {
+            const id = saveBtn.getAttribute('data-toggle-save');
+            toggleSaveItem(id);
+          }
+        });
+
+        // Preview Modal Controls
+        document.getElementById('btnClosePreviewModal').addEventListener('click', closePreviewModal);
+        document.getElementById('btnPreviewDone').addEventListener('click', closePreviewModal);
+        document.getElementById('previewModal').addEventListener('click', (e) => {
+          if (e.target.id === 'previewModal') closePreviewModal();
+        });
+        document.getElementById('btnPreviewSave').addEventListener('click', () => {
+          if (activePreviewItemId) toggleSaveItem(activePreviewItemId);
+        });
+
+        // Saved Drawer Controls
+        document.getElementById('btnOpenSavedDrawer').addEventListener('click', () => {
+          renderSavedDrawer();
+          document.getElementById('savedDrawerBackdrop').classList.remove('hidden');
+        });
+        document.getElementById('btnCloseSavedDrawer').addEventListener('click', () => {
+          document.getElementById('savedDrawerBackdrop').classList.add('hidden');
+        });
+        document.getElementById('savedDrawerBackdrop').addEventListener('click', (e) => {
+          if (e.target.id === 'savedDrawerBackdrop') {
+            document.getElementById('savedDrawerBackdrop').classList.add('hidden');
+          }
+        });
+
+        document.getElementById('btnCopySavedList').addEventListener('click', () => {
+          const allMap = new Map(getAllItems().map((item) => [item.id, item]));
+          const savedItems = savedIds.map((id) => allMap.get(id)).filter(Boolean);
+          if (savedItems.length === 0) {
+            showToast('Your saved list is empty!', 'error');
+            return;
+          }
+          const lines = ['📚🎧 MY VIBESHELF SAVED LIST', '─────────────────────────'];
+          savedItems.forEach((item, idx) => {
+            lines.push(`${idx + 1}. [${item.type}] ${item.title} — ${item.creator} (${formatDuration(item.durationMins, item.category)})`);
+          });
+          const temp = document.createElement('textarea');
+          temp.value = lines.join('\n');
+          temp.style.position = 'fixed';
+          temp.style.left = '-9999px';
+          document.body.appendChild(temp);
+          temp.select();
+          try {
+            document.execCommand('copy');
+            showToast('Saved list copied to clipboard!');
+          } catch (err) {
+            showToast('Failed to copy list.', 'error');
+          } finally {
+            document.body.removeChild(temp);
+          }
+        });
+
+        document.getElementById('btnClearSavedList').addEventListener('click', () => {
+          if (savedIds.length === 0) return;
+          savedIds = [];
+          saveSavedIds();
+          renderFilterControls();
+          renderCards();
+          renderSavedDrawer();
+          showToast('Saved list cleared.', 'info');
+        });
+
+        // Add Custom Pick Modal Controls
+        document.getElementById('btnOpenAddModal').addEventListener('click', openAddPickModal);
+        document.getElementById('btnCloseAddModal').addEventListener('click', closeAddPickModal);
+        document.getElementById('btnCancelAddModal').addEventListener('click', closeAddPickModal);
+        document.getElementById('addPickModal').addEventListener('click', (e) => {
+          if (e.target.id === 'addPickModal') closeAddPickModal();
+        });
+        document.getElementById('newTypeField').addEventListener('change', syncNewPickGenres);
+
+        document.getElementById('addPickForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const type = document.getElementById('newTypeField').value;
+          const genre = document.getElementById('newGenreField').value;
+          const title = document.getElementById('newTitleField').value.trim();
+          const creator = document.getElementById('newCreatorField').value.trim();
+          const durationMins = Math.max(5, parseInt(document.getElementById('newDurationField').value, 10) || 30);
+          const blurb = document.getElementById('newBlurbField').value.trim();
+          const rawHighlights = document.getElementById('newHighlightsField').value.trim();
+
+          const checkedMoods = [...document.querySelectorAll('input[name="newPickMood"]:checked')].map(
+            (el) => el.value
+          );
+          if (checkedMoods.length === 0) {
+            showToast('Please select at least one mood tag.', 'error');
+            return;
+          }
+
+          const highlights = rawHighlights
+            ? rawHighlights
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean)
+            : [`Custom ${type.toLowerCase()} added by you`];
+
+          const newItem = {
+            id: 'custom_' + Date.now().toString(36),
+            category: type === 'Playlist' ? 'music' : 'reading',
+            type,
+            title,
+            creator,
+            genre,
+            moods: checkedMoods.slice(0, 3),
+            durationMins,
+            coverIndex: Math.floor(Math.random() * COVER_THEMES.length),
+            blurb,
+            highlights,
+          };
+
+          customItems.unshift(newItem);
+          saveCustomItems();
+          savedIds.unshift(newItem.id);
+          saveSavedIds();
+
+          document.getElementById('addPickForm').reset();
+          closeAddPickModal();
+          renderAll();
+          showToast(`Added "${title}" to VibeShelf & Saved List!`);
+        });
+
+        // Escape key closes open modals/drawers
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            closePreviewModal();
+            closeAddPickModal();
+            document.getElementById('savedDrawerBackdrop').classList.add('hidden');
+          }
+        });
+      }
+
+      // Initialize App
+      initTheme();
+      bindEvents();
+      renderAll();
+      lucide.createIcons();
+    })();
+  </script>
+</body>
+</html>```
